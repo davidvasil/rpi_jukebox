@@ -1,0 +1,7 @@
+soco
+serial
+tendo
+fastapi
+uvicorn
+RPi.GPIO
+spidev

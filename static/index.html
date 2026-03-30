@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jukebox Admin</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; color: #1a1a1a; min-height: 100vh; }
+
+        header { background: #1e293b; color: #fff; padding: 0.875rem 1rem; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+        header h1 { font-size: 1.2rem; font-weight: 600; }
+
+        .container { max-width: 960px; margin: 0 auto; padding: 1rem; }
+
+        /* Card panel */
+        .panel { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 1rem; overflow: hidden; }
+        .panel-header { padding: 0.875rem 1rem; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; justify-content: space-between; }
+        .panel-header h2 { font-size: 1rem; font-weight: 600; }
+
+        /* Pending alert */
+        .pending-alert { background: #fffbeb; border: 1px solid #f59e0b; border-radius: 10px; padding: 0.875rem 1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+        .pending-alert .icon { font-size: 1.4rem; flex-shrink: 0; }
+        .pending-alert .info { flex: 1; min-width: 0; }
+        .pending-alert .info strong { display: block; font-size: 0.9rem; }
+        .pending-alert .info code { font-size: 0.8rem; color: #555; word-break: break-all; }
+        .pending-alert .actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+
+        /* Table */
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th { padding: 0.6rem 1rem; text-align: left; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; background: #f9fafb; }
+        td { padding: 0.7rem 1rem; border-top: 1px solid #f0f0f0; vertical-align: middle; }
+        tr:hover td { background: #fafafa; }
+        td.uid-col { font-family: monospace; font-size: 0.82rem; color: #555; }
+        td.uri-col { font-family: monospace; font-size: 0.78rem; color: #777; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        td.act-col { white-space: nowrap; }
+        .empty-state { text-align: center; padding: 2.5rem 1rem; color: #9ca3af; font-size: 0.9rem; }
+
+        /* Buttons */
+        .btn { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.4rem 0.85rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.875rem; font-weight: 500; transition: opacity .15s; white-space: nowrap; }
+        .btn:hover { opacity: 0.82; }
+        .btn-primary  { background: #3b82f6; color: #fff; }
+        .btn-danger   { background: #ef4444; color: #fff; }
+        .btn-ghost    { background: transparent; color: #374151; border: 1px solid #d1d5db; }
+        .btn-sm { font-size: 0.8rem; padding: 0.26rem 0.6rem; }
+
+        /* Modal */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100; padding: 1rem; align-items: flex-start; justify-content: center; padding-top: 3.5rem; }
+        .modal-overlay.open { display: flex; }
+        .modal { background: #fff; border-radius: 12px; width: 100%; max-width: 580px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+        .modal-head { padding: 1rem 1.25rem; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+        .modal-head h3 { font-size: 1rem; font-weight: 600; }
+        .modal-close { background: none; border: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: #9ca3af; padding: 0 2px; }
+        .modal-close:hover { color: #374151; }
+        .modal-body { padding: 1rem 1.25rem; overflow-y: auto; flex: 1; }
+        .modal-foot { padding: 0.875rem 1.25rem; border-top: 1px solid #f0f0f0; display: flex; gap: 0.5rem; justify-content: flex-end; flex-shrink: 0; }
+
+        /* Form */
+        .form-group { margin-bottom: 0.9rem; }
+        .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: #374151; margin-bottom: 0.3rem; }
+        .form-group input[type=text] {
+            width: 100%; padding: 0.48rem 0.75rem; border: 1px solid #d1d5db;
+            border-radius: 6px; font-size: 0.9rem; outline: none; transition: border-color .15s;
+        }
+        .form-group input[type=text]:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+        .form-group input[readonly] { background: #f9fafb; color: #6b7280; }
+        .hint { font-size: 0.78rem; color: #6b7280; margin-top: 0.4rem; }
+
+        /* Tabs */
+        .tabs { display: flex; border-bottom: 2px solid #f0f0f0; margin-bottom: 0.9rem; }
+        .tab-btn { padding: 0.48rem 1rem; font-size: 0.875rem; font-weight: 500; border: none; background: none; cursor: pointer; color: #6b7280; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+        .tab-btn.active { color: #3b82f6; border-bottom-color: #3b82f6; }
+        .tab-btn:hover:not(.active) { color: #374151; }
+
+        /* Results list */
+        .results-list { list-style: none; display: flex; flex-direction: column; gap: 0.3rem; max-height: 240px; overflow-y: auto; padding-right: 2px; }
+        .result-item { padding: 0.55rem 0.75rem; border: 1px solid #e5e7eb; border-radius: 7px; cursor: pointer; transition: border-color .12s, background .12s; }
+        .result-item:hover { background: #eff6ff; border-color: #93c5fd; }
+        .result-item.selected { background: #eff6ff; border-color: #3b82f6; }
+        .result-item.disabled { cursor: default; color: #9ca3af; }
+        .result-title { font-weight: 500; font-size: 0.88rem; }
+        .result-meta { font-size: 0.76rem; color: #6b7280; margin-top: 0.1rem; }
+
+        /* Favorite options */
+        .fav-options { margin-top: 0.75rem; padding: 0.7rem 0.9rem; background: #f9fafb; border-radius: 7px; display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+        .fav-options label { font-size: 0.84rem; color: #374151; display: flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+        .fav-options input[type=number] { width: 62px; padding: 0.25rem 0.4rem; border: 1px solid #d1d5db; border-radius: 5px; font-size: 0.85rem; outline: none; }
+        .fav-options input[type=number]:focus { border-color: #3b82f6; }
+
+        /* Search input */
+        .search-bar { width: 100%; padding: 0.48rem 0.75rem; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.9rem; outline: none; margin-bottom: 0.75rem; transition: border-color .15s; }
+        .search-bar:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+
+        /* Toast */
+        .toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 0.55rem 1.2rem; border-radius: 8px; font-size: 0.875rem; z-index: 999; opacity: 0; pointer-events: none; transition: opacity .25s; white-space: nowrap; }
+        .toast.show { opacity: 1; }
+
+        @media (max-width: 600px) {
+            .modal-overlay { padding: 0; align-items: flex-end; }
+            .modal { max-height: 92vh; border-radius: 12px 12px 0 0; }
+            td.uri-col, th:nth-child(3) { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="container" style="padding-top:0;padding-bottom:0;">
+        <h1>🎵 Jukebox Admin</h1>
+    </div>
+</header>
+
+<div class="container">
+    <div id="pending-section"></div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <h2>Card Mappings</h2>
+            <span id="mapping-count" style="font-size:0.85rem;color:#6b7280;"></span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Card UID</th>
+                        <th>Description</th>
+                        <th>Sonos URI</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="mappings-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Assign / Edit modal -->
+<div class="modal-overlay" id="modal" onclick="onOverlayClick(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+        <div class="modal-head">
+            <h3 id="modal-title">Assign Song to Card</h3>
+            <button class="modal-close" onclick="closeModal()">×</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Card UID</label>
+                <input type="text" id="modal-uid" readonly>
+            </div>
+            <div class="form-group">
+                <label for="modal-desc">Description <span style="font-weight:400;color:#9ca3af;">(shown in logs)</span></label>
+                <input type="text" id="modal-desc" placeholder="e.g. Classic Blues, Morning Mix, WNXP Radio">
+            </div>
+
+            <div style="margin-bottom:0.9rem;display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+                <button class="btn btn-ghost btn-sm" id="now-playing-btn" onclick="useNowPlaying()">▶ Use Currently Playing</button>
+                <span id="now-playing-status" style="font-size:0.8rem;color:#6b7280;"></span>
+            </div>
+
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('favorites')">Favorites</button>
+                <button class="tab-btn"        onclick="switchTab('search')">Search Tracks</button>
+                <button class="tab-btn"        onclick="switchTab('uri')">Paste URI</button>
+            </div>
+
+            <!-- Favorites tab -->
+            <div id="tab-favorites">
+                <ul class="results-list" id="fav-list">
+                    <li class="result-item disabled">Loading favorites…</li>
+                </ul>
+                <div class="fav-options" id="fav-options" style="display:none;">
+                    <label><input type="checkbox" id="fav-shuf"> Shuffle</label>
+                    <label>
+                        Volume override:
+                        <input type="number" id="fav-vol" min="0" max="100" placeholder="default">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Search tab -->
+            <div id="tab-search" style="display:none;">
+                <input type="text" class="search-bar" id="search-input"
+                    placeholder="Search by song title or artist…"
+                    oninput="onSearchInput()">
+                <ul class="results-list" id="search-results"></ul>
+                <p class="hint">Searches your Sonos music library directly from the Pi.</p>
+            </div>
+
+            <!-- URI tab -->
+            <div id="tab-uri" style="display:none;">
+                <div class="form-group">
+                    <label for="uri-input">Sonos URI</label>
+                    <input type="text" id="uri-input" placeholder="x-sonosapi-hls-static:… or x-SONOSFAV::Name">
+                </div>
+                <p class="hint">
+                    Get the URI for a currently-playing track by running
+                    <code>python3 util/sonos_get_trackuri.py</code> on the Pi.<br>
+                    List all Favorites URIs with <code>python3 util/sonos_get_favuri.py</code>.
+                </p>
+            </div>
+        </div>
+        <div class="modal-foot">
+            <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveMapping()">Save</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---- State ----
+let allMappings = [];
+let favorites   = [];
+let searchResults = [];
+let selectedItem = null;  // {type: 'fav'|'track'|'uri', index?, uri?}
+let editUid  = null;
+let activeTab = 'favorites';
+let searchTimer = null;
+
+// ---- Boot ----
+document.addEventListener('DOMContentLoaded', () => {
+    fetchMappings();
+    fetchPending();
+    fetchFavorites();
+    connectEventStream();
+});
+
+// ---- API helper ----
+async function apiFetch(url, opts = {}) {
+    const r = await fetch(url, opts);
+    if (!r.ok) throw new Error(await r.text() || r.statusText);
+    return r.json();
+}
+
+// ---- Mappings ----
+async function fetchMappings() {
+    allMappings = await apiFetch('/api/mappings');
+    renderMappings();
+}
+
+function renderMappings() {
+    const tbody = document.getElementById('mappings-tbody');
+    document.getElementById('mapping-count').textContent =
+        `${allMappings.length} card${allMappings.length !== 1 ? 's' : ''}`;
+
+    if (!allMappings.length) {
+        tbody.innerHTML = '<tr><td colspan="4"><div class="empty-state">No cards assigned yet.<br>Scan a card on the reader to get started.</div></td></tr>';
+        return;
+    }
+    tbody.innerHTML = allMappings.map(m => `
+        <tr>
+            <td class="uid-col">${h(m.uid)}</td>
+            <td>${h(m.media_desc)}</td>
+            <td class="uri-col" title="${h(m.sonos_uri)}">${h(m.sonos_uri)}</td>
+            <td class="act-col">
+                <button class="btn btn-ghost btn-sm" onclick="openEdit(${h(j(m.uid))})">Edit</button>
+                <button class="btn btn-danger btn-sm" style="margin-left:3px" onclick="deleteMapping(${h(j(m.uid))})">Delete</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+// ---- Pending cards ----
+async function fetchPending() {
+    const pending = await apiFetch('/api/pending');
+    renderPending(pending);
+}
+
+function renderPending(pending) {
+    document.getElementById('pending-section').innerHTML = pending.map(p => `
+        <div class="pending-alert">
+            <div class="icon">📶</div>
+            <div class="info">
+                <strong>New card detected!</strong>
+                <code>${h(p.uid)}</code>
+            </div>
+            <div class="actions">
+                <button class="btn btn-primary btn-sm" onclick="openAssign(${h(j(p.uid))})">Assign Song</button>
+                <button class="btn btn-ghost btn-sm"   onclick="dismissPending(${h(j(p.uid))})">Dismiss</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function dismissPending(uid) {
+    await apiFetch(`/api/pending/${enc(uid)}`, { method: 'DELETE' });
+    fetchPending();
+}
+
+// ---- Favorites ----
+async function fetchFavorites() {
+    try {
+        favorites = await apiFetch('/api/favorites');
+        renderFavorites();
+    } catch (e) {
+        document.getElementById('fav-list').innerHTML =
+            `<li class="result-item disabled" style="color:#ef4444;">Could not load favorites: ${h(e.message)}</li>`;
+    }
+}
+
+function renderFavorites() {
+    const list = document.getElementById('fav-list');
+    if (!favorites.length) {
+        list.innerHTML = '<li class="result-item disabled">No Sonos favorites found.</li>';
+        return;
+    }
+    list.innerHTML = favorites.map((f, i) => `
+        <li class="result-item" id="fav-${i}" onclick="selectFavorite(${i})">
+            <div class="result-title">${h(f.title)}</div>
+        </li>
+    `).join('');
+}
+
+function selectFavorite(i) {
+    document.querySelectorAll('#fav-list .result-item').forEach(el => el.classList.remove('selected'));
+    const el = document.getElementById(`fav-${i}`);
+    if (el) el.classList.add('selected');
+    selectedItem = { type: 'fav', index: i };
+    document.getElementById('fav-options').style.display = 'flex';
+    const desc = document.getElementById('modal-desc');
+    if (!desc.value) desc.value = favorites[i].title;
+}
+
+// ---- Track search ----
+function onSearchInput() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(doSearch, 400);
+}
+
+async function doSearch() {
+    const q = document.getElementById('search-input').value.trim();
+    const container = document.getElementById('search-results');
+    if (!q) { container.innerHTML = ''; searchResults = []; return; }
+
+    container.innerHTML = '<li class="result-item disabled">Searching…</li>';
+    try {
+        searchResults = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`);
+        if (!searchResults.length) {
+            container.innerHTML = '<li class="result-item disabled">No results found.</li>';
+            return;
+        }
+        container.innerHTML = searchResults.map((t, i) => `
+            <li class="result-item" id="track-${i}" onclick="selectTrack(${i})">
+                <div class="result-title">${h(t.title)}</div>
+                <div class="result-meta">${h(t.artist || '')}${t.album ? ' — ' + h(t.album) : ''}</div>
+            </li>
+        `).join('');
+    } catch (e) {
+        container.innerHTML = `<li class="result-item disabled" style="color:#ef4444;">${h(e.message)}</li>`;
+    }
+}
+
+function selectTrack(i) {
+    document.querySelectorAll('#search-results .result-item').forEach(el => el.classList.remove('selected'));
+    const el = document.getElementById(`track-${i}`);
+    if (el) el.classList.add('selected');
+    const t = searchResults[i];
+    selectedItem = { type: 'track', uri: t.uri };
+    const desc = document.getElementById('modal-desc');
+    if (!desc.value) desc.value = t.artist ? `${t.artist} - ${t.title}` : t.title;
+}
+
+// ---- Modal ----
+function openAssign(uid) {
+    editUid = uid;
+    selectedItem = null;
+    document.getElementById('modal-title').textContent = 'Assign Song to Card';
+    document.getElementById('modal-uid').value = uid;
+    document.getElementById('modal-desc').value = '';
+    document.getElementById('uri-input').value = '';
+    document.getElementById('fav-options').style.display = 'none';
+    document.getElementById('fav-shuf').checked = false;
+    document.getElementById('fav-vol').value = '';
+    document.getElementById('search-input').value = '';
+    document.getElementById('search-results').innerHTML = '';
+    document.getElementById('now-playing-status').textContent = '';
+    document.querySelectorAll('#fav-list .result-item').forEach(el => el.classList.remove('selected'));
+    switchTab('favorites');
+    document.getElementById('modal').classList.add('open');
+}
+
+function openEdit(uid) {
+    const m = allMappings.find(x => x.uid === uid);
+    if (!m) return;
+    editUid = uid;
+    selectedItem = { type: 'uri' };
+    document.getElementById('modal-title').textContent = 'Edit Card Mapping';
+    document.getElementById('modal-uid').value = uid;
+    document.getElementById('modal-desc').value = m.media_desc;
+    document.getElementById('uri-input').value = m.sonos_uri;
+    document.getElementById('fav-options').style.display = 'none';
+    document.getElementById('fav-shuf').checked = false;
+    document.getElementById('fav-vol').value = '';
+    document.getElementById('search-input').value = '';
+    document.getElementById('search-results').innerHTML = '';
+    document.getElementById('now-playing-status').textContent = '';
+    document.querySelectorAll('#fav-list .result-item').forEach(el => el.classList.remove('selected'));
+    switchTab('uri');
+    document.getElementById('modal').classList.add('open');
+}
+
+function closeModal() {
+    document.getElementById('modal').classList.remove('open');
+    editUid = null;
+    selectedItem = null;
+}
+
+function onOverlayClick(e) {
+    if (e.target.id === 'modal') closeModal();
+}
+
+function switchTab(tab) {
+    activeTab = tab;
+    const tabs = ['favorites', 'search', 'uri'];
+    tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).style.display = t === tab ? 'block' : 'none';
+    });
+    document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+        btn.classList.toggle('active', tabs[i] === tab);
+    });
+}
+
+// ---- Save & delete ----
+async function saveMapping() {
+    const uid  = editUid;
+    const desc = document.getElementById('modal-desc').value.trim();
+    if (!desc) { showToast('Please enter a description.'); return; }
+
+    let uri = '';
+    if (activeTab === 'favorites') {
+        if (!selectedItem || selectedItem.type !== 'fav') { showToast('Please select a favorite.'); return; }
+        const fav  = favorites[selectedItem.index];
+        const shuf = document.getElementById('fav-shuf').checked;
+        const vol  = document.getElementById('fav-vol').value.trim();
+        const opts = [shuf ? 'SHUF' : null, vol ? `VOL${vol}` : null].filter(Boolean);
+        uri = `x-SONOSFAV:${opts.join(',')}:${fav.title}`;
+    } else if (activeTab === 'search') {
+        if (!selectedItem || selectedItem.type !== 'track') { showToast('Please select a track.'); return; }
+        uri = selectedItem.uri;
+    } else {
+        uri = document.getElementById('uri-input').value.trim();
+        if (!uri) { showToast('Please enter a URI.'); return; }
+    }
+
+    try {
+        await apiFetch(`/api/mappings/${enc(uid)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ media_desc: desc, sonos_uri: uri }),
+        });
+        showToast('Saved!');
+        closeModal();
+        fetchMappings();
+        fetchPending();
+    } catch (e) {
+        showToast(`Error: ${e.message}`);
+    }
+}
+
+async function deleteMapping(uid) {
+    if (!confirm(`Delete mapping for card ${uid}?`)) return;
+    try {
+        await apiFetch(`/api/mappings/${enc(uid)}`, { method: 'DELETE' });
+        showToast('Deleted.');
+        fetchMappings();
+    } catch (e) {
+        showToast(`Error: ${e.message}`);
+    }
+}
+
+// ---- SSE ----
+function connectEventStream() {
+    const es = new EventSource('/api/events');
+    es.onmessage = e => {
+        const data = JSON.parse(e.data);
+        if (data.type === 'pending_card')    fetchPending();
+        if (data.type === 'mappings_changed') fetchMappings();
+    };
+    es.onerror = () => { es.close(); setTimeout(connectEventStream, 5000); };
+}
+
+// ---- Utilities ----
+// ---- Now Playing ----
+async function useNowPlaying() {
+    const btn    = document.getElementById('now-playing-btn');
+    const status = document.getElementById('now-playing-status');
+    btn.disabled = true;
+    status.textContent = 'Fetching…';
+    try {
+        const track = await apiFetch('/api/now-playing');
+        const label = track.artist ? `${track.artist} - ${track.title}` : track.title;
+        document.getElementById('uri-input').value = track.uri;
+        document.getElementById('modal-desc').value = label;
+        switchTab('uri');
+        status.textContent = `✓ ${label}`;
+        selectedItem = { type: 'uri' };
+    } catch (e) {
+        status.textContent = e.message.includes('404') ? 'Nothing is playing on Sonos.' : `Error: ${e.message}`;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function h(s)   { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function j(s)   { return JSON.stringify(String(s)); }
+function enc(s) { return encodeURIComponent(s); }
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
